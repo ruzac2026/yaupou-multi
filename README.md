@@ -14,3 +14,4 @@ GitHub Actions `macos-arm64.yml` 出 macOS arm64 DMG（ad-hoc 签名，未公证
 
 ## 性能
 额度刷新并行限3、启动延迟刷新、删除空转定时器、watcher扫描放宽、保活预设5个。
+
