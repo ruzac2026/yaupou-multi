@@ -204,6 +204,7 @@ const APP_COMMANDS: &[&str] = &[
 ];
 
 fn main() {
+  ensure_extension_icons();
   if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
     let arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
     if matches!(arch.as_str(), "aarch64" | "x86_64") {
@@ -215,4 +216,59 @@ fn main() {
     .app_manifest(tauri_build::AppManifest::new().commands(APP_COMMANDS));
 
   tauri_build::try_build(attributes).expect("failed to run tauri-build");
+}
+fn crc32(bytes: &[u8]) -> u32 {
+  let mut crc = 0xFFFF_FFFFu32;
+  for &b in bytes {
+    crc ^= b as u32;
+    for _ in 0..8 {
+      crc = if crc & 1 != 0 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
+    }
+  }
+  !crc
+}
+fn png_chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+  out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+  out.extend_from_slice(kind);
+  out.extend_from_slice(data);
+  let mut crc_data = kind.to_vec();
+  crc_data.extend_from_slice(data);
+  out.extend_from_slice(&crc32(&crc_data).to_be_bytes());
+}
+fn solid_png(size: u32) -> Vec<u8> {
+  // raw scanlines: filter 0 + RGBA orange pixels
+  let mut raw = Vec::new();
+  for _ in 0..size {
+    raw.push(0u8);
+    for _ in 0..size { raw.extend_from_slice(&[255, 122, 26, 255]); }
+  }
+  // zlib stream with stored (uncompressed) deflate blocks + adler32
+  let mut idat = vec![0x78u8, 0x01];
+  let mut chunks = raw.chunks(65535).peekable();
+  while let Some(c) = chunks.next() {
+    idat.push(if chunks.peek().is_none() { 1 } else { 0 });
+    idat.extend_from_slice(&(c.len() as u16).to_le_bytes());
+    idat.extend_from_slice(&(!(c.len() as u16)).to_le_bytes());
+    idat.extend_from_slice(c);
+  }
+  let (mut a, mut b) = (1u32, 0u32);
+  for &x in &raw { a = (a + x as u32) % 65521; b = (b + a) % 65521; }
+  idat.extend_from_slice(&((b << 16) | a).to_be_bytes());
+  let mut png = vec![137, 80, 78, 71, 13, 10, 26, 10];
+  let mut ihdr = Vec::new();
+  ihdr.extend_from_slice(&size.to_be_bytes());
+  ihdr.extend_from_slice(&size.to_be_bytes());
+  ihdr.extend_from_slice(&[8, 6, 0, 0, 0]);
+  png_chunk(&mut png, b"IHDR", &ihdr);
+  png_chunk(&mut png, b"IDAT", &idat);
+  png_chunk(&mut png, b"IEND", &[]);
+  png
+}
+fn ensure_extension_icons() {
+  let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../browser-extension/icons");
+  let _ = std::fs::create_dir_all(&dir);
+  for size in [32u32, 64, 128] {
+    let p = dir.join(format!("{size}.png"));
+    if !p.exists() { let _ = std::fs::write(&p, solid_png(size)); }
+  }
 }
