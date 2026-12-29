@@ -1,0 +1,86 @@
+name: macOS arm64 build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build 有谱多账号管理器.app + .dmg (Apple Silicon)
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Set up Rust stable (aarch64-apple-darwin)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          cache-on-failure: true
+
+      - name: Generate app icons
+        run: |
+          python3 scripts/gen-icon.py app-icon.png
+          mkdir -p src-tauri/icons
+          npm run tauri -- icon app-icon.png
+          ls -la src-tauri/icons
+
+      - name: Build .app bundle
+        run: npm run tauri -- build --target aarch64-apple-darwin --bundles app
+
+      - name: Ad-hoc codesign and package .dmg
+        run: |
+          set -euo pipefail
+          APP="src-tauri/target/aarch64-apple-darwin/release/bundle/macos/有谱多账号管理器.app"
+          test -d "$APP"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          VERSION="$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')"
+          DMG="yaupou-multi-${VERSION}-aarch64.dmg"
+          STAGE="$(mktemp -d)"
+          cp -R "$APP" "$STAGE/"
+          ln -s /Applications "$STAGE/Applications"
+          mkdir -p artifact-dist
+          hdiutil create -volname "有谱多账号管理器" -srcfolder "$STAGE" -ov -format UDZO "artifact-dist/${DMG}"
+          rm -rf "$STAGE"
+          cd artifact-dist
+          shasum -a 256 "$DMG" > "${DMG}.sha256"
+          cat "${DMG}.sha256"
+          ls -lh
+
+      - name: Upload .dmg + sha256
+        uses: actions/upload-artifact@v4
+        with:
+          name: yaupou-multi-macos-arm64
+          path: |
+            artifact-dist/*.dmg
+            artifact-dist/*.dmg.sha256
+          if-no-files-found: error
+          retention-days: 30
