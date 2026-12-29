@@ -11,3 +11,6 @@ Fork 自开源项目「叠号」multi-agent-account-manager（Apache-2.0，见 L
 GitHub Actions `macos-arm64.yml` 出 macOS arm64 DMG（ad-hoc 签名，未公证，首次右键打开）。
 
 详见 FORK-NOTES.md。
+
+## 性能
+额度刷新并行限3、启动延迟刷新、删除空转定时器、watcher扫描放宽、保活预设5个。
