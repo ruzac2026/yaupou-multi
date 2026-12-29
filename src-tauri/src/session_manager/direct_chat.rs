@@ -852,17 +852,30 @@ impl SessionManager {
         })
         .collect()
     };
+    // 有谱性能：额度刷新并行限3，唔再逐个排队等。
+    let sem = Arc::new(tokio::sync::Semaphore::new(3));
+    let mut handles = Vec::new();
+    for key in keys {
+      let sem_c = Arc::clone(&sem);
+      let mgr_c = Arc::clone(self);
+      let app_c = app.clone();
+      handles.push(tauri::async_runtime::spawn(async move {
+        let Ok(_permit) = sem_c.acquire_owned().await else {
+          return false;
+        };
+        matches!(
+          tokio::time::timeout(
+            std::time::Duration::from_secs(20),
+            mgr_c.refresh_account_quota_only_inner(&app_c, key, allow_cold_spawn, false),
+          )
+          .await,
+          Ok(true)
+        )
+      }));
+    }
     let mut any_changed = false;
-    for (idx, key) in keys.into_iter().enumerate() {
-      if idx > 0 {
-        tokio::time::sleep(std::time::Duration::from_millis(180)).await;
-      }
-      if let Ok(true) = tokio::time::timeout(
-        std::time::Duration::from_secs(20),
-        self.refresh_account_quota_only_inner(app, key, allow_cold_spawn, false),
-      )
-      .await
-      {
+    for h in handles {
+      if let Ok(true) = h.await {
         any_changed = true;
       }
     }

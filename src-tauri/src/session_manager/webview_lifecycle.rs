@@ -750,10 +750,8 @@ impl SessionManager {
       #[cfg(target_os = "macos")]
       let warm_set: HashSet<AccountKey> = warm_targets.iter().map(|(k, _, _)| k.clone()).collect();
 
-      for (idx, (key, wv_label, vid)) in warm_targets.into_iter().enumerate() {
-        if idx > 0 {
-          tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
-        }
+      // 有谱性能：唔再逐个隔1.2秒，额度刷新指令一齐发，探针本身已系spawn。
+      for (key, wv_label, vid) in warm_targets.into_iter() {
         if let Some(wv) = app.get_webview(&wv_label) {
           let _ = wv.eval(r#"(() => {
             try {
@@ -833,7 +831,7 @@ impl SessionManager {
         }
       }
 
-      let sync_sem = Arc::new(tokio::sync::Semaphore::new(2));
+      let sync_sem = Arc::new(tokio::sync::Semaphore::new(3));
       #[cfg(target_os = "macos")]
       {
         let cold_auth_keys: Vec<AccountKey> = {

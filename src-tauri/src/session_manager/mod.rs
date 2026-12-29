@@ -3549,7 +3549,8 @@ impl SessionManager {
     let mgr_periodic = Arc::clone(self);
     let app_periodic = app.clone();
     tauri::async_runtime::spawn(async move {
-      tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
+      // 有谱性能：启动先显示持久化嘅上次额度，30秒后先后台刷新，唔阻首屏。
+      tokio::time::sleep(tokio::time::Duration::from_secs(30)).await;
       mgr_periodic
         .run_cloud_auto_pull(&app_periodic, true)
         .await;

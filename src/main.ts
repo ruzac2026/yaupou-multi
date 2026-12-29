@@ -11483,21 +11483,6 @@ async function runCheckForUpdates(silent: boolean): Promise<void> {
   }
 }
 
-async function maybeAutoCheckForUpdates(): Promise<void> {
-  if (!YAUPOU_SHOW_ENTRY.checkUpdate) return;
-  if (updateState.checking || updateState.installing) return;
-  const now = Date.now();
-  if (updateState.lastCheckedAt === 0) {
-    if (updateState.lastFailedAt === 0 || now - updateState.lastFailedAt >= 2 * 60 * 1000) {
-      await runCheckForUpdates(true);
-    }
-    return;
-  }
-  const interval = updateState.result?.hasUpdate ? 2 * 60 * 60 * 1000 : 30 * 60 * 1000;
-  if (now - updateState.lastCheckedAt >= interval) {
-    await runCheckForUpdates(true);
-  }
-}
 
 async function runDownloadAndInstall(): Promise<void> {
   const res = updateState.result;
@@ -13417,7 +13402,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
     ];
     const maxWarmPresets = [
       { label: t("4 省内存"), val: 4 },
-      { label: t("10 均衡"), val: 10 },
+      { label: t("5 均衡"), val: 5 },
       { label: t("16 高保活"), val: 16 },
       { label: t("24 极限"), val: 24 },
     ];
@@ -38041,21 +38026,7 @@ async function bootstrap(): Promise<void> {
   window.visualViewport?.addEventListener("resize", handleDesktopLayoutChange);
   requestAnimationFrame(handleDesktopLayoutChange);
   void refreshProxyHealth(snapshot.selectedProviderId);
-  setTimeout(() => {
-    void runCheckForUpdates(true);
-  }, 3000);
-  let lastWelfareFocusRefreshAt = 0;
-  setTimeout(() => {
-    lastWelfareFocusRefreshAt = Date.now();
-    void refreshWelfareData(true, true);
-  }, 1500);
-  window.setInterval(() => {
-    void maybeAutoCheckForUpdates();
-  }, 30 * 60 * 1000);
-  window.setInterval(() => {
-    lastWelfareFocusRefreshAt = Date.now();
-    void refreshWelfareData(false, true);
-  }, 5 * 60 * 1000);
+  // 有谱性能：福利刷新同更新检查空转定时器已删（入口已隐藏，唔好后台空转）。
   window.addEventListener("focus", () => {
     if (clearUnreadForActiveSelection(snapshot)) {
       rerenderPreservingScroll();
@@ -38063,11 +38034,6 @@ async function bootstrap(): Promise<void> {
     if (snapshot && !isMobilePlatform(snapshot.platform)) {
       lastSyncedDesktopLayoutKey = "";
       syncDesktopLeftPaneWidthToBackend(false);
-    }
-    void maybeAutoCheckForUpdates();
-    if (Date.now() - lastWelfareFocusRefreshAt > 60 * 1000) {
-      lastWelfareFocusRefreshAt = Date.now();
-      void refreshWelfareData(false, true);
     }
   });
   window.addEventListener("blur", () => {
@@ -38196,10 +38162,7 @@ async function bootstrap(): Promise<void> {
   };
 
   window.addEventListener("online", () => {
-    void maybeAutoCheckForUpdates();
     triggerSilentSelfHostedPull();
-    lastWelfareFocusRefreshAt = Date.now();
-    void refreshWelfareData(false, true);
   });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
@@ -38210,12 +38173,7 @@ async function bootstrap(): Promise<void> {
       if (clearUnreadForActiveSelection(snapshot)) {
         rerenderPreservingScroll();
       }
-      void maybeAutoCheckForUpdates();
       triggerSilentSelfHostedPull();
-      if (Date.now() - lastWelfareFocusRefreshAt > 60 * 1000) {
-        lastWelfareFocusRefreshAt = Date.now();
-        void refreshWelfareData(false, true);
-      }
     }
   });
   } catch (err) {

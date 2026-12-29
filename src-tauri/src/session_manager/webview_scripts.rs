@@ -617,12 +617,10 @@ pub(super) const WEBVIEW_AUTO_APPROVE_WATCHER_JS: &str = r#"      if (!window.__
                   (window.__maamWebReplyTracker && window.__maamWebReplyTracker.pending)
                 );
                 if (document.visibilityState === 'hidden' && !activeHidden) {
-                  const now = Date.now();
-                  if (now - lastHiddenScanMs < 4000) return;
-                  lastHiddenScanMs = now;
+                  return;
                 }
                 window.__maamScanAutoApprove();
-              }, 2000);
+              }, 5000);
             }
           } else {
             if (approveTimer) {
